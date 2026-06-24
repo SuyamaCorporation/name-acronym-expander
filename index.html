@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>名前アクロニムエクスパンダーゲーム</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body { background-color: #030712; }
+@keyframes letterPop {
+  0% { opacity:0; transform: scale(0.5) translateY(-20px); }
+  60% { transform: scale(1.2) translateY(2px); }
+  100% { opacity:1; transform: scale(1) translateY(0); }
+}
+.letter-pop { animation: letterPop 0.4s ease-out forwards; }
+@keyframes resultSlide {
+  from { opacity:0; transform: translateX(-20px); }
+  to { opacity:1; transform: translateX(0); }
+}
+.result-slide { animation: resultSlide 0.3s ease-out forwards; }
+.fav-card { transition: all 0.2s; }
+.fav-card:hover { border-color: #f59e0b; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen p-4">
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-3xl font-bold text-center mb-1 text-yellow-400">名前 アクロニム エクスパンダー</h1>
+  <p class="text-center text-gray-400 mb-5 text-sm">名前の各文字から始まる単語で意味のある文を作ろう！</p>
+
+  <!-- Input section -->
+  <div class="bg-gray-900 rounded-xl border border-gray-700 p-5 mb-5">
+    <div class="flex flex-wrap gap-3 items-end mb-3">
+      <div class="flex-1 min-w-48">
+        <label class="text-sm text-gray-400 block mb-1">名前・単語を入力（英語 or カタカナ 3〜10文字）</label>
+        <input id="nameInput" type="text" maxlength="10" placeholder="例: CLAUDE または クロード"
+          class="w-full bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 text-white text-lg focus:border-cyan-500 focus:outline-none"
+          aria-label="名前入力">
+      </div>
+      <button onclick="generate()" class="bg-yellow-600 hover:bg-yellow-500 text-white px-6 py-2 rounded-lg font-semibold transition" aria-label="生成">生成！</button>
+    </div>
+    <div id="inputError" class="text-red-400 text-sm hidden"></div>
+    <!-- Letter display -->
+    <div id="letterDisplay" class="flex gap-2 flex-wrap mt-2 hidden"></div>
+  </div>
+
+  <!-- Results -->
+  <div id="resultsSection" class="hidden">
+    <h2 class="text-lg font-semibold text-gray-300 mb-3">生成結果（<span id="resultCount">0</span>件）</h2>
+    <div id="resultsList" class="space-y-3 mb-5"></div>
+  </div>
+
+  <!-- Favorites -->
+  <div id="favSection" class="hidden">
+    <h2 class="text-lg font-semibold text-yellow-400 mb-3">⭐ お気に入り（最大3件）</h2>
+    <div id="favList" class="space-y-2"></div>
+  </div>
+</div>
+
+<script>
+// ===================== DICTIONARY =====================
+const WORDS = {
+  A:['Amazing','Ambitious','Artistic','Authentic','Adventurous','Adaptive','Agile','Assured','Astute','Awesome',
+     'Abundant','Acute','Accurate','Active','Amiable','Ardent','Articulate','Attentive','Audacious','Avid',
+     'Accomplished','Affable','Agile','Alert','Alluring','Ample','Awe-inspiring','Apt','Angelic','Aspiring'],
+  B:['Bold','Brave','Brilliant','Balanced','Bright','Benevolent','Boundless','Beatific','Blazing','Buoyant',
+     'Blissful','Breathtaking','Bustling','Beloved','Bountiful','Bucolic','Beaming','Bonafide','Bestowed','Beacon-like',
+     'Broad-minded','Bedazzling','Beautiful','Benign','Big-hearted','Blissful','Blazing','Bonded','Brief','Brisk'],
+  C:['Creative','Courageous','Charismatic','Clever','Compassionate','Calm','Capable','Caring','Charming','Clear',
+     'Confident','Constant','Constructive','Cosmic','Curious','Crisp','Core','Centered','Celebrated','Cherished',
+     'Cohesive','Colorful','Commanding','Committed','Communicative','Complete','Complex','Concrete','Conscious','Cool'],
+  D:['Dynamic','Dedicated','Dazzling','Determined','Decisive','Daring','Deep','Delightful','Devoted','Dignified',
+     'Discerning','Distinct','Diverse','Driven','Durable','Dutiful','Dreamy','Dependable','Dexterous','Diligent',
+     'Disciplined','Discrete','Dominant','Dramatic','Eloquent','Enduring','Earnest','Eager','Elated','Easygoing'],
+  E:['Enthusiastic','Elegant','Empowered','Eloquent','Energetic','Enduring','Engaging','Enlightened','Epic','Eternal',
+     'Evolving','Exemplary','Expert','Expressive','Extraordinary','Earnest','Eager','Effective','Efficient','Electric',
+     'Eminent','Empathetic','Enchanting','Encouraging','Enhanced','Enterprising','Enviable','Essential','Esteemed','Excellent'],
+  F:['Fearless','Focused','Fantastic','Forward','Flexible','Flourishing','Formidable','Forthright','Frank','Fresh',
+     'Fulfilled','Fun','Futuristic','Faithful','Fervent','Fierce','Fine','Flair','Flawless','Flowing',
+     'Friendly','Fruitful','Full','Free','Foremost','Fantastic','Firm','Fiery','Fabulous','Fast'],
+  G:['Gifted','Genuine','Generous','Glowing','Graceful','Grand','Great','Groundbreaking','Growing','Guided',
+     'Gallant','Genuine','Gleaming','Glorious','Goal-oriented','Golden','Good','Gracious','Great','Grounded',
+     'Gritty','Guiding','Gentle','Genuine','Gifted','Glowing','Glorious','Goal-driven','Genuine','Golden'],
+  H:['Heroic','Hopeful','Harmonious','Honest','Humble','Heartfelt','Helpful','High-spirited','Holistic','Honorable',
+     'Hardworking','Harmonizing','Healing','Heartwarming','Heightened','Heroic','Honest','Hopeful','Humble','Hungry',
+     'Imaginative','Inspired','Incredible','Innovative','Intense','Intuitive','Invincible','Ideal','Illuminating','Impactful'],
+  I:['Innovative','Inspired','Incredible','Imaginative','Intense','Intuitive','Invincible','Ideal','Illuminating','Impactful',
+     'Impressive','Independent','Inquisitive','Insightful','Inspiring','Intelligent','Intrepid','Inventive','Invested','Iron-willed',
+     'Immediate','Important','Inclusive','Inevitable','Infinite','Influential','Ingenious','Inimitable','Inquisitive','Intentional'],
+  J:['Joyful','Just','Jubilant','Jovial','Judicious','Journeying','Jaunty','Jazzy','Jewel-like','Jump-starting',
+     'Justified','Joyous','Kindhearted','Keen','Knowledgeable','Kooky','Kind','Knightly','Knowing','Kaleidoscopic',
+     'Keen-eyed','Kindred','Kinetic','Knockout','Kingly','Knack-filled','Kickstarting','Keep-going','Keenly','Key'],
+  K:['Keen','Kind','Knowledgeable','Kingly','Kinetic','Key','Knockout','Kickstarting','Kindhearted','Knowing',
+     'Kaleidoscopic','Keep-going','Knightly','Knack-filled','Kindred','Kingdom-building','Kinetic','Kin-focused','Kosmik','Keen-eyed',
+     'Luminous','Lively','Legendary','Limitless','Leading','Loyal','Loving','Light','Lofty','Lasting'],
+  L:['Luminous','Lively','Legendary','Limitless','Leading','Loyal','Loving','Light','Lofty','Lasting',
+     'Lavish','Lean','Learning','Level','Liberal','Liberated','Life-giving','Likable','Logical','Long-lasting',
+     'Looking-ahead','Magnetic','Mindful','Masterful','Meaningful','Motivated','Mighty','Magical','Marvelous','Magnetic'],
+  M:['Mindful','Masterful','Meaningful','Motivated','Mighty','Magical','Marvelous','Magnetic','Majestic','Meticulous',
+     'Modern','Momentous','Moral','Moving','Multi-talented','Nurturing','Noble','Natural','Notable','Nuanced',
+     'Nimble','Novel','Nice','Needed','Noteworthy','Nurturing','Natural','Noble','Notable','Nuanced'],
+  N:['Noble','Natural','Nimble','Nurturing','Notable','Novel','Nice','Needed','Noteworthy','Navigating',
+     'New','Next-level','Nifty','Nonpareil','Outstanding','Open','Optimistic','Original','Organized','Outstanding',
+     'Observant','Objective','Overcoming','Outgoing','Outstanding','Open-minded','Orderly','Original','Optimal','Outshining'],
+  O:['Outstanding','Open','Optimistic','Original','Organized','Observant','Objective','Overcoming','Outgoing','Outshining',
+     'Open-minded','Orderly','Optimal','Outspoken','Overflowing','Own-path','Panoramic','Passionate','Persistent','Pioneering',
+     'Positive','Powerful','Precise','Productive','Profound','Progressive','Purposeful','Peaceful','Peak','Potential'],
+  P:['Passionate','Persistent','Pioneering','Positive','Powerful','Precise','Productive','Profound','Progressive','Purposeful',
+     'Peaceful','Peak','Potential','Practical','Prominent','Proven','Pure','Purposeful','Radiant','Resilient',
+     'Remarkable','Resourceful','Respectful','Responsible','Revolutionizing','Radiant','Reliable','Renewing','Resolute','Rising'],
+  Q:['Quick','Quality','Quest-driven','Quirky','Quintessential','Quiet','Questing','Quality-focused','Quick-witted','Qualified',
+     'Quantum','Quixotic','Quick-learning','Quenching','Quiet-strength','Radical','Radiant','Reliable','Renewing','Remarkable'],
+  R:['Radiant','Resilient','Remarkable','Resourceful','Respectful','Responsible','Revolutionary','Reliable','Renewing','Resolute',
+     'Rising','Rooted','Real','Ready','Refined','Refreshing','Regenerative','Relentless','Renowned','Restoring',
+     'Righteous','Robust','Spirited','Strong','Skilled','Sincere','Steadfast','Strategic','Super','Stellar'],
+  S:['Spirited','Strong','Skilled','Sincere','Steadfast','Strategic','Super','Stellar','Secure','Serene',
+     'Sharp','Shining','Significant','Simple','Soaring','Solid','Sophisticated','Soulful','Sparkling','Special',
+     'Spectacular','Spontaneous','Stable','Steadily-growing','Stimulating','Stoic','Striking','Successful','Supportive','Sustainable'],
+  T:['Tenacious','Thoughtful','Transformative','Trustworthy','Talented','Tireless','Timeless','Touching','Transcendent','Transparent',
+     'Tremendous','Triumphant','True','Tuned-in','Turning-point','Unique','Unlimited','Unwavering','Uplifting','Useful',
+     'Unyielding','Unstoppable','Understanding','United','Universal','Unbreakable','Upbeat','Upright','Vital','Vibrant'],
+  U:['Unique','Unlimited','Unwavering','Uplifting','Useful','Unyielding','Unstoppable','Understanding','United','Universal',
+     'Unbreakable','Upbeat','Upright','Undaunted','Unified','Unleashed','Unparalleled','Vital','Vibrant','Visionary',
+     'Valuable','Versatile','Victorious','Vigorous','Vivid','Volunteer','Valiant','Vast','Venturous','Versatile'],
+  V:['Vibrant','Visionary','Valuable','Versatile','Victorious','Vigorous','Vivid','Valiant','Vast','Venturous',
+     'Vital','Vowing','Warm','Wise','Wonderful','Wholehearted','Wide','Willing','Winning','Witty',
+     'Worldly','Worthy','Woven','Wonder-filled','Watchful','Xtra-special','Xceptional','Yearnful','Yielding','Youthful'],
+  W:['Warm','Wise','Wonderful','Wholehearted','Wide','Willing','Winning','Witty','Worldly','Worthy',
+     'Woven','Wonder-filled','Watchful','Well-rounded','Whole','Xtra-special','Xceptional','Yearnful','Yielding','Youthful',
+     'Zealous','Zestful','Zero-doubt','Zoned-in','Zenith-reaching','Zippy','Zesty','Zooming','Zen','Zenith'],
+  X:['Xtra-special','Xceptional','Xtraordinary','Xenial','Zestful','Zealous','Zero-doubt','Zoned-in','Zenith-reaching','Zippy',
+     'Zesty','Zooming','Zen','Zenith','Xpressive','Xacting','Xploring','Xpanding','Xemplary','Xtreme'],
+  Y:['Yearnful','Yielding','Youthful','Yes-minded','Young-spirited','Zestful','Zealous','Zero-doubt','Zoned-in','Zenith-reaching',
+     'Zippy','Zesty','Zooming','Zen','Zenith','Yesterday-learning','Yet-to-peak','Yearning','Young','Youthful'],
+  Z:['Zealous','Zestful','Zero-doubt','Zoned-in','Zenith-reaching','Zippy','Zesty','Zooming','Zen','Zenith',
+     'Zap','Zealful','Zone-creating','Zillion-powered','Zinc-strong','Zappy','Zigging','Zoomed','Zapping','Zinged'],
+};
+
+// Katakana to Romaji map
+const KANA_MAP = {
+  'ア':'A','イ':'I','ウ':'U','エ':'E','オ':'O',
+  'カ':'K','キ':'K','ク':'K','ケ':'K','コ':'K',
+  'サ':'S','シ':'S','ス':'S','セ':'S','ソ':'S',
+  'タ':'T','チ':'C','ツ':'T','テ':'T','ト':'T',
+  'ナ':'N','ニ':'N','ヌ':'N','ネ':'N','ノ':'N',
+  'ハ':'H','ヒ':'H','フ':'F','ヘ':'H','ホ':'H',
+  'マ':'M','ミ':'M','ム':'M','メ':'M','モ':'M',
+  'ヤ':'Y','ユ':'Y','ヨ':'Y',
+  'ラ':'R','リ':'R','ル':'R','レ':'R','ロ':'R',
+  'ワ':'W','ヲ':'W','ン':'N',
+  'ガ':'G','ギ':'G','グ':'G','ゲ':'G','ゴ':'G',
+  'ザ':'Z','ジ':'J','ズ':'Z','ゼ':'Z','ゾ':'Z',
+  'ダ':'D','ヂ':'D','ヅ':'D','デ':'D','ド':'D',
+  'バ':'B','ビ':'B','ブ':'B','ベ':'B','ボ':'B',
+  'パ':'P','ピ':'P','プ':'P','ペ':'P','ポ':'P',
+  'ャ':'Y','ュ':'Y','ョ':'Y','ッ':'T','ー':null,
+};
+
+const COLORS = ['text-red-400','text-orange-400','text-yellow-400','text-green-400','text-cyan-400','text-blue-400','text-purple-400','text-pink-400','text-rose-400','text-teal-400'];
+
+let currentLetters = [];
+let currentSelections = {};
+let favorites = JSON.parse(localStorage.getItem('acronymFavs') || '[]');
+
+function toLetters(input) {
+  input = input.trim().toUpperCase();
+  const letters = [];
+  for (const ch of input) {
+    if (/[A-Z]/.test(ch)) {
+      letters.push({orig:ch, key:ch});
+    } else if (KANA_MAP[ch] !== undefined) {
+      const k = KANA_MAP[ch];
+      if (k) letters.push({orig:ch, key:k});
+    } else if (ch !== ' ') {
+      // Skip unknown
+    }
+  }
+  return letters;
+}
+
+function pickRandom(arr, count) {
+  const shuffled = [...arr].sort(()=>Math.random()-0.5);
+  return shuffled.slice(0, count);
+}
+
+function generate() {
+  const input = document.getElementById('nameInput').value;
+  const errEl = document.getElementById('inputError');
+  errEl.classList.add('hidden');
+
+  const letters = toLetters(input);
+  if (letters.length < 3) { errEl.textContent='3文字以上で入力してください'; errEl.classList.remove('hidden'); return; }
+  if (letters.length > 10) { errEl.textContent='10文字以内で入力してください'; errEl.classList.remove('hidden'); return; }
+
+  currentLetters = letters;
+  currentSelections = {};
+  letters.forEach(l => {
+    const wordList = WORDS[l.key] || WORDS['A'];
+    currentSelections[l.key+'_'+letters.indexOf(l)] = pickRandom(wordList, 1)[0];
+  });
+
+  // Letter display
+  const ld = document.getElementById('letterDisplay');
+  ld.classList.remove('hidden');
+  ld.innerHTML = letters.map((l,i) =>
+    `<div class="letter-pop text-3xl font-bold ${COLORS[i%COLORS.length]} bg-gray-800 rounded-lg w-12 h-12 flex items-center justify-center border border-gray-600" style="animation-delay:${i*0.08}s">
+      ${l.orig}
+    </div>`
+  ).join('');
+
+  generateResults();
+}
+
+function generateResults() {
+  const resultsDiv = document.getElementById('resultsList');
+  const count = 10;
+  const results = [];
+
+  for (let r=0;r<count;r++) {
+    const wordPicks = currentLetters.map((l,i) => {
+      const wordList = WORDS[l.key] || WORDS['A'];
+      return wordList[Math.floor(Math.random()*wordList.length)];
+    });
+    results.push(wordPicks);
+  }
+
+  document.getElementById('resultCount').textContent = count;
+  resultsDiv.innerHTML = results.map((words, ri) => {
+    const sentence = words.join(' ');
+    const parts = words.map((w,i) =>
+      `<span><span class="font-bold text-lg ${COLORS[i%COLORS.length]}">${w[0]}</span><span class="text-gray-300 text-sm">${w.slice(1)}</span></span>`
+    ).join(' ');
+
+    // Per-letter dropdowns
+    const dropdowns = currentLetters.map((l,i) => {
+      const wordList = (WORDS[l.key] || WORDS['A']).slice(0,30);
+      return `<select class="acronym-select bg-gray-800 border border-gray-700 text-xs rounded px-1 py-0.5 text-gray-200" data-result="${ri}" data-idx="${i}" onchange="updateWord(${ri},${i},this.value)">
+        ${wordList.map(w=>`<option value="${w}" ${w===words[i]?'selected':''}>${w}</option>`).join('')}
+      </select>`;
+    }).join('');
+
+    return `<div class="result-slide bg-gray-900 border border-gray-800 rounded-xl p-4" style="animation-delay:${ri*0.05}s" id="result-${ri}">
+      <div class="text-base mb-2">${parts}</div>
+      <div class="flex flex-wrap gap-1 mb-2">${dropdowns}</div>
+      <div class="flex gap-2 justify-end">
+        <button onclick="copySentence('${sentence.replace(/'/g,"\\'")}', this)" class="text-xs text-cyan-400 hover:text-cyan-300 px-2 py-1 rounded border border-gray-700">コピー</button>
+        <button onclick="saveFav(${ri})" class="text-xs text-yellow-400 hover:text-yellow-300 px-2 py-1 rounded border border-gray-700">⭐ お気に入り</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Store result word arrays for manipulation
+  window._results = results;
+
+  document.getElementById('resultsSection').classList.remove('hidden');
+  renderFavs();
+}
+
+function updateWord(ri, idx, word) {
+  window._results[ri][idx] = word;
+  const el = document.getElementById('result-'+ri);
+  if (!el) return;
+  const parts = window._results[ri].map((w,i) =>
+    `<span><span class="font-bold text-lg ${COLORS[i%COLORS.length]}">${w[0]}</span><span class="text-gray-300 text-sm">${w.slice(1)}</span></span>`
+  ).join(' ');
+  el.querySelector('div.text-base').innerHTML = parts;
+}
+
+function getResultSentence(ri) {
+  return (window._results[ri] || []).join(' ');
+}
+
+function copySentence(sentence, btn) {
+  navigator.clipboard.writeText(sentence).then(() => {
+    btn.textContent = '✓ コピーしました';
+    setTimeout(()=>btn.textContent='コピー', 1500);
+  }).catch(() => {
+    btn.textContent = 'エラー';
+    setTimeout(()=>btn.textContent='コピー', 1500);
+  });
+}
+
+function saveFav(ri) {
+  const sentence = getResultSentence(ri);
+  if (!sentence) return;
+  if (favorites.some(f=>f.sentence===sentence)) return;
+  favorites.unshift({sentence, input: document.getElementById('nameInput').value, date: new Date().toLocaleDateString('ja-JP')});
+  if (favorites.length > 3) favorites = favorites.slice(0,3);
+  localStorage.setItem('acronymFavs', JSON.stringify(favorites));
+  renderFavs();
+}
+
+function deleteFav(i) {
+  favorites.splice(i,1);
+  localStorage.setItem('acronymFavs', JSON.stringify(favorites));
+  renderFavs();
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
+}
+
+function renderFavs() {
+  const favDiv = document.getElementById('favList');
+  const favSection = document.getElementById('favSection');
+  if (favorites.length === 0) { favSection.classList.add('hidden'); return; }
+  favSection.classList.remove('hidden');
+  favDiv.innerHTML = favorites.map((f,i) =>
+    `<div class="fav-card bg-gray-900 border border-yellow-900 rounded-xl p-3">
+      <div class="text-xs text-gray-500 mb-1">${escHtml(f.input)} — ${escHtml(f.date)}</div>
+      <div class="text-sm text-gray-200 mb-2">${escHtml(f.sentence)}</div>
+      <div class="flex gap-2">
+        <button data-idx="${i}" onclick="copyFav(this)" class="text-xs text-cyan-400 hover:text-cyan-300 px-2 py-1 rounded border border-gray-700">コピー</button>
+        <button onclick="deleteFav(${i})" class="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded border border-gray-700">削除</button>
+      </div>
+    </div>`
+  ).join('');
+}
+
+function copyFav(btn) {
+  const idx = parseInt(btn.dataset.idx, 10);
+  if (favorites[idx]) copySentence(favorites[idx].sentence, btn);
+}
+
+// Init
+renderFavs();
+document.getElementById('nameInput').addEventListener('keydown', e => { if(e.key==='Enter') generate(); });
+</script>
+</body>
+</html>
